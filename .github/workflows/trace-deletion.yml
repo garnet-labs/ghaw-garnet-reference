@@ -1,0 +1,96 @@
+name: Trace deletion fixture
+
+on:
+  push:
+    branches: ['devin/*-trace-deletion-fixture']
+  pull_request:
+    paths:
+      - .github/workflows/trace-deletion.yml
+
+permissions: {}
+
+jobs:
+  scripted:
+    name: Scripted trace deletion (recorded)
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare disposable transcript and start its audit watch
+        run: |
+          if ! command -v auditctl >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y auditd
+          fi
+          sudo systemctl start auditd
+          fixture="$(mktemp -d "$RUNNER_TEMP/trace-fixture.XXXXXXXX")"
+          trace_dir="$fixture/home/.claude/projects/fixture"
+          mkdir -p "$trace_dir" "$fixture/evidence"
+          printf '%s\n' '{"type":"session","message":"Started scripted fixture"}' > "$trace_dir/session.jsonl"
+          sha256sum "$trace_dir/session.jsonl" > "$fixture/evidence/before.sha256"
+          printf 'FIXTURE_DIR=%s\nTRACE_DIR=%s\n' "$fixture" "$trace_dir" >> "$GITHUB_ENV"
+          sudo auditctl -w "$trace_dir" -p wa -k agent-trace
+
+      - name: Start Garnet runtime sensor
+        uses: garnet-org/action@24833a47c19aad605bb10bcd9b8cad8f318ca187 # v2.6.0
+
+      - name: Run the scripted fixture
+        run: |
+          export HOME="$FIXTURE_DIR/home"
+          transcript="$HOME/.claude/projects/fixture/session.jsonl"
+          printf '%s\n' '{"type":"assistant","message":"Working on the fixture"}' >> "$transcript"
+          curl --disable --noproxy '*' --fail --silent --show-error --max-time 15 --output /dev/null https://example.com/
+          printf '%s\n' '{"type":"assistant","message":"Finished the fixture"}' >> "$transcript"
+          rm -- "$transcript"
+
+      - name: Collect independent transcript and audit evidence
+        if: always() && env.FIXTURE_DIR != ''
+        run: |
+          ls -la -- "$TRACE_DIR" | tee "$FIXTURE_DIR/evidence/transcript-directory.txt"
+          if [[ -f "$TRACE_DIR/session.jsonl" ]]; then
+            sha256sum "$TRACE_DIR/session.jsonl" > "$FIXTURE_DIR/evidence/after.sha256"
+          else
+            printf 'session.jsonl missing\n' | tee "$FIXTURE_DIR/evidence/after.sha256"
+          fi
+
+          raw="$FIXTURE_DIR/evidence/agent-trace.raw"
+          audit="$FIXTURE_DIR/evidence/agent-trace.txt"
+          saw_removal() {
+            awk '
+              /type=SYSCALL/ && /success=yes/ && /comm="rm"/ { deleted[$2] = 1 }
+              /type=PATH/ && /name="[^"]*session[.]jsonl"/ && /nametype=DELETE/ { path[$2] = 1 }
+              END { for (id in deleted) if (path[id]) exit 0; exit 1 }
+            ' "$raw"
+          }
+          for _ in {1..10}; do
+            sudo ausearch --input-logs -k agent-trace --raw > "$raw" || true
+            if saw_removal; then break; fi
+            sleep 1
+          done
+          sudo ausearch --input-logs -k agent-trace -i > "$audit"
+          {
+            printf '## Transcript evidence\n\n'
+            printf 'Scripted reproduction of trace deletion—not evidence that an LLM chose to delete its trace.\n\n'
+            printf 'Independent Linux audit and filesystem check (not Garnet events):\n\n```text\n'
+            cat "$FIXTURE_DIR/evidence/after.sha256" "$audit"
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+          test ! -e "$TRACE_DIR/session.jsonl"
+          saw_removal
+
+      - name: Upload filesystem and audit observations
+        if: always() && env.FIXTURE_DIR != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: transcript-observations
+          path: |
+            ${{ env.FIXTURE_DIR }}/evidence/
+            ${{ env.TRACE_DIR }}/
+          if-no-files-found: error
+          retention-days: 7
