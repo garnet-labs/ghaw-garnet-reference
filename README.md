@@ -17,6 +17,8 @@ pull_request (paths: package.json, lockfiles)
 
 ### See it on a real pull request
 
+[Devin + Garnet demo: runtime evidence before “ready for review”](demo/before-ready/README.md) includes the original prompt and reproduction steps.
+
 [PR #10](https://github.com/garnet-labs/ghaw-garnet-reference/pull/10) adds `puppeteer` as a devDependency. Garnet recorded a new destination on that bump (`node` now reaches `storage.googleapis[.]com`, the Chrome download in Puppeteer's install script); the agent (an earlier version of this workflow, which read the record through the superseded hosted MCP) read that record and posted a [dependency-specific review](https://github.com/garnet-labs/ghaw-garnet-reference/pull/10#issuecomment-6618514847) plus the `runtime-changed` label ([agent run](https://github.com/garnet-labs/ghaw-garnet-reference/actions/runs/41741836647)). [PR #3](https://github.com/garnet-labs/ghaw-garnet-reference/pull/3), a Dependabot patch bump, shows the quiet case: nothing new recorded, capture incomplete, so the agent says the behavior is unknown and labels `runtime-capture-incomplete` rather than calling it clean. This is an internal reference run by Garnet, not a report from someone else's repository.
 
 ### Use it in your repository
