@@ -4,6 +4,8 @@ const fs = require("node:fs")
 const path = require("node:path")
 const puppeteer = require("puppeteer")
 
+const SYSTEM_CHROME = "/usr/bin/google-chrome"
+
 function escapeHtml(text) {
     return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 }
@@ -25,9 +27,9 @@ function markdownToHtml(markdown) {
 test("README renders with an <h1> in headless Chrome", async () => {
     const readme = fs.readFileSync(path.join(__dirname, "..", "README.md"), "utf8")
     // The README is rendered from memory, so the browser needs no network:
-    // use the headless shell and send any background request to a dead proxy.
+    // send any background request to a dead proxy.
     const browser = await puppeteer.launch({
-        headless: "shell",
+        executablePath: fs.existsSync(SYSTEM_CHROME) ? SYSTEM_CHROME : undefined,
         args: ["--disable-component-update", "--no-pings", "--proxy-server=http://127.0.0.1:9"],
     })
     try {
