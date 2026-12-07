@@ -10,3 +10,4 @@
 # Local agent scratch
 node_modules/
 *.log
+screenshot.png
