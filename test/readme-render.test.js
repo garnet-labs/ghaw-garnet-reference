@@ -4,6 +4,36 @@ const fs = require("node:fs")
 const path = require("node:path")
 const puppeteer = require("puppeteer")
 
+function findSystemChrome() {
+    const envPath = process.env.CHROME_PATH || process.env.PUPPETEER_EXECUTABLE_PATH
+    if (envPath && fs.existsSync(envPath)) {
+        return envPath
+    }
+
+    const candidates = [
+        "/usr/bin/google-chrome-stable",
+        "/usr/bin/google-chrome",
+        "/opt/google/chrome/chrome",
+        "/usr/bin/chromium-browser",
+        "/usr/bin/chromium",
+    ]
+
+    const devinChromeDir = "/opt/.devin/chrome/chrome"
+    if (fs.existsSync(devinChromeDir)) {
+        const versions = fs.readdirSync(devinChromeDir).sort()
+        for (const ver of versions.reverse()) {
+            candidates.push(path.join(devinChromeDir, ver, "chrome-linux64", "chrome"))
+        }
+    }
+
+    for (const candidate of candidates) {
+        if (fs.existsSync(candidate)) {
+            return candidate
+        }
+    }
+    throw new Error("No system Chrome binary found; set CHROME_PATH or PUPPETEER_EXECUTABLE_PATH")
+}
+
 test("renders README.md in headless Chrome", async () => {
     const readme = fs.readFileSync(path.join(__dirname, "..", "README.md"), "utf8")
     const escaped = readme
@@ -13,7 +43,19 @@ test("renders README.md in headless Chrome", async () => {
 
     const browser = await puppeteer.launch({
         headless: true,
-        args: ["--no-sandbox", "--disable-setuid-sandbox"],
+        executablePath: findSystemChrome(),
+        args: [
+            "--disable-background-networking",
+            "--disable-component-update",
+            "--disable-default-apps",
+            "--disable-domain-reliability",
+            "--disable-sync",
+            "--metrics-recording-only",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--no-sandbox",
+            "--disable-setuid-sandbox",
+        ],
     })
     try {
         const page = await browser.newPage()
