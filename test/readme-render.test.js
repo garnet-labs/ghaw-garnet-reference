@@ -55,6 +55,7 @@ test("renders README.md in headless Chrome", async () => {
             "--no-default-browser-check",
             "--no-sandbox",
             "--disable-setuid-sandbox",
+            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
         ],
     })
     try {
