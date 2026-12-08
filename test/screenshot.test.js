@@ -18,7 +18,9 @@ function renderMarkdown(markdown) {
 
 test("README renders an h1 in headless Chrome", async () => {
     const markdown = await readFile(join(__dirname, "..", "README.md"), "utf8")
-    const browser = await puppeteer.launch()
+    const browser = await puppeteer.launch({
+        args: ["--proxy-server=http://127.0.0.1:9", "--disable-component-update"],
+    })
     try {
         const page = await browser.newPage()
         await page.setContent(renderMarkdown(markdown))
