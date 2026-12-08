@@ -22,7 +22,22 @@ function markdownToHtml(markdown) {
 
 test("README renders with an <h1> in headless Chrome", async () => {
     const readme = await fs.readFile(path.join(__dirname, "..", "README.md"), "utf8")
-    const browser = await puppeteer.launch({ args: ["--no-sandbox"] })
+    const browser = await puppeteer.launch({
+        args: [
+            "--no-sandbox",
+            "--disable-background-networking",
+            "--disable-component-update",
+            "--disable-default-apps",
+            "--disable-sync",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-domain-reliability",
+            "--disable-client-side-phishing-detection",
+            "--disable-features=OptimizationHints,MediaRouter,DialMediaRouteProvider,Translate,AutofillServerCommunication,CertificateTransparencyComponentUpdater",
+            "--metrics-recording-only",
+            "--proxy-server=http://127.0.0.1:9",
+        ],
+    })
     try {
         const page = await browser.newPage()
         await page.setContent(`<!doctype html>${markdownToHtml(readme)}`)
